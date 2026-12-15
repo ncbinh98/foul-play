@@ -159,6 +159,11 @@ def format_decision(battle, decision):
 
     if decision.startswith(constants.SWITCH_STRING + " "):
         switch_pokemon = decision.split("switch ")[-1]
+        if switch_pokemon.startswith("#"):
+            # nexus: the patched poke-engine binding names a switch by side index (active first, then the
+            # reserves in order) so two Pokemon of the same species stay distinguishable
+            pkmn = battle.user.reserve[int(switch_pokemon[1:]) - 1]
+            return ["/switch {}".format(pkmn.index), str(battle.rqid)]
         for pkmn in battle.user.reserve:
             if pkmn.name == switch_pokemon:
                 message = "/switch {}".format(pkmn.index)

@@ -68,6 +68,18 @@ def find_best_move(battle: Battle) -> str:
     logger.info(
         "Sampling {} battles at {}ms each".format(num_battles, search_time_per_battle)
     )
+    if getattr(FoulPlayConfig, "inline_search", False):
+        # nexus: called from a long-lived service; a ProcessPool per decision costs seconds on Windows (spawn).
+        # The samples run one after another, each one multi-threaded inside poke-engine.
+        mcts_results = []
+        for index, (b, chance) in enumerate(battles):
+            state = battle_to_poke_engine_state(b).to_string()
+            res = get_result_from_mcts(state, search_time_per_battle, index, FoulPlayConfig.search_threads)
+            mcts_results.append((res, chance, index))
+        choice = select_move_from_mcts_results(mcts_results)
+        logger.info("Choice: {}".format(choice))
+        return choice
+
     with ProcessPoolExecutor(max_workers=FoulPlayConfig.parallelism) as executor:
         futures = []
         for index, (b, chance) in enumerate(battles):
