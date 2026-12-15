@@ -192,11 +192,12 @@ def check_speed_ranges(battle, msg_lines):
         and moves[0][0].startswith(battle.opponent.name)
         and moves[0][1][constants.ID] != "pursuit"
     ):
+        our_move = all_move_json.get(normalize_name(battle.user.last_selected_move.move))
+        if our_move is None:
+            # nexus: our selection is unknown (or a switch); nothing to compare speeds with
+            return
         moves.append(
-            (
-                "{}a: {}".format(battle.opponent.name, battle.user.active.name),
-                all_move_json[normalize_name(battle.user.last_selected_move.move)],
-            )
+            ("{}a: {}".format(battle.opponent.name, battle.user.active.name), our_move)
         )
 
     # if the bot knocked out the opponent there's nothing to do here
@@ -360,11 +361,11 @@ def check_choicescarf(battle, msg_lines):
         return
 
     elif number_of_moves == 1:
+        our_move = all_move_json.get(normalize_name(battle.user.last_selected_move.move))
+        if our_move is None:
+            return  # nexus: our selection is unknown; no Choice Scarf inference this turn
         moves.append(
-            (
-                "{}a: {}".format(battle.opponent.name, battle.user.active.name),
-                all_move_json[normalize_name(battle.user.last_selected_move.move)],
-            )
+            ("{}a: {}".format(battle.opponent.name, battle.user.active.name), our_move)
         )
 
     if moves[0][1][constants.PRIORITY] != moves[1][1][constants.PRIORITY]:

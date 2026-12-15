@@ -76,7 +76,7 @@ def find_best_move(battle: Battle) -> str:
             state = battle_to_poke_engine_state(b).to_string()
             res = get_result_from_mcts(state, search_time_per_battle, index, FoulPlayConfig.search_threads)
             mcts_results.append((res, chance, index))
-        choice = select_move_from_mcts_results(mcts_results)
+        choice = (getattr(FoulPlayConfig, "select_move", None) or select_move_from_mcts_results)(mcts_results)  # nexus: pluggable selection
         logger.info("Choice: {}".format(choice))
         return choice
 
@@ -100,6 +100,6 @@ def find_best_move(battle: Battle) -> str:
         logger.info("Iterations {}: {}".format(index, res.total_visits))
         mcts_results.append((res, chance, index))
 
-    choice = select_move_from_mcts_results(mcts_results)
+    choice = (getattr(FoulPlayConfig, "select_move", None) or select_move_from_mcts_results)(mcts_results)  # nexus: pluggable selection
     logger.info("Choice: {}".format(choice))
     return choice
