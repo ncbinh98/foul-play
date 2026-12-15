@@ -798,3 +798,76 @@ def check_heavydutyboots(battle, msg_lines):
                 )
             )
             side_to_check.active.impossible_items.add(constants.HEAVY_DUTY_BOOTS)
+
+
+# nexus: Magic Guard from residual damage that did not happen.
+# Upstream skips this (check_heavydutyboots deliberately gives up when the species may have Magic Guard). In gen 7 there are
+# no Heavy-Duty Boots, so a Pokemon that takes no Stealth Rock / burn / poison damage when it should can only have Magic
+# Guard; one that does take it cannot. The ability then steers the sampled sets (set.ability_check), and poke-engine
+# already models what Magic Guard blocks.
+MAGIC_GUARD = "magicguard"
+_RESIDUAL_STATUSES = {constants.Status.BURN, constants.Status.POISON, constants.Status.TOXIC}
+
+
+def _can_have_magicguard(pkmn) -> bool:
+    return pkmn is not None and MAGIC_GUARD in [
+        normalize_name(a) for a in pokedex[pkmn.name][constants.ABILITIES].values()
+    ]
+
+
+def _residual_damage(line, side_name, sources) -> bool:
+    # |-damage|p2a: Clefable|88/100|[from] Stealth Rock   (PokeNexus writes "[from] stealthrock", "[from] brn")
+    split_line = line.split("|")
+    return (
+        len(split_line) > 4
+        and split_line[1] == "-damage"
+        and split_line[2].startswith(side_name)
+        and normalize_name(split_line[4].replace("[from]", "")) in sources
+    )
+
+
+def _learn_magicguard(pkmn, took_damage, why):
+    if took_damage:
+        if MAGIC_GUARD not in pkmn.impossible_abilities:
+            logger.info("{} took {} damage, it cannot have magicguard".format(pkmn.name, why))
+            pkmn.impossible_abilities.add(MAGIC_GUARD)
+    elif MAGIC_GUARD not in pkmn.impossible_abilities:
+        logger.info("{} took no {} damage: inferring magicguard".format(pkmn.name, why))
+        pkmn.ability = MAGIC_GUARD
+
+
+def check_magicguard_on_switch(battle, msg_lines):
+    """The opponent just switched in (msg_lines: what followed the switch)."""
+    side = battle.opponent
+    pkmn = side.active
+    if (
+        battle.gen.heavy_duty_boots_exists
+        or pkmn is None
+        or pkmn.ability is not None
+        or not _can_have_magicguard(pkmn)
+        or side.side_conditions[constants.STEALTH_ROCK] <= 0
+    ):
+        return
+    took = False
+    for line in msg_lines:
+        if line.startswith(("|move|", "|switch|", "|drag|", "|turn|")):
+            break
+        if _residual_damage(line, side.name, {"stealthrock"}):
+            took = True
+    _learn_magicguard(pkmn, took, "Stealth Rock")
+
+
+def check_magicguard_on_upkeep(battle, turn_lines):
+    """End of turn (turn_lines: this turn's lines up to |upkeep). A burned or poisoned opponent loses HP here, unless it has Magic Guard."""
+    side = battle.opponent
+    pkmn = side.active
+    if (
+        pkmn is None
+        or pkmn.hp <= 0
+        or pkmn.ability is not None
+        or pkmn.status not in _RESIDUAL_STATUSES
+        or not _can_have_magicguard(pkmn)
+    ):
+        return
+    took = any(_residual_damage(line, side.name, {"brn", "psn", "tox"}) for line in turn_lines)
+    _learn_magicguard(pkmn, took, "burn/poison")

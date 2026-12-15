@@ -22,6 +22,7 @@ from fp.battle.inference import check_choicescarf
 from fp.battle.inference import get_damage_dealt
 from fp.battle.inference import update_dataset_possibilities
 from fp.battle.inference import check_heavydutyboots
+from fp.battle.inference import check_magicguard_on_switch, check_magicguard_on_upkeep
 
 
 logger = logging.getLogger(__name__)
@@ -2367,6 +2368,11 @@ def process_battle_updates(battle: Battle):
 
         elif action == "switch" and is_opponent(battle, split_msg):
             check_heavydutyboots(battle, msg_lines[i + 1 :])
+            check_magicguard_on_switch(battle, msg_lines[i + 1 :])  # nexus
+
+        elif action == "upkeep":  # nexus
+            turn_start = max((j for j in range(i) if msg_lines[j].startswith("|turn|")), default=-1) + 1
+            check_magicguard_on_upkeep(battle, msg_lines[turn_start:i])
 
     battle.msg_list.clear()
 
