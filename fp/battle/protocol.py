@@ -24,6 +24,7 @@ from fp.battle.inference import update_dataset_possibilities
 from fp.battle.inference import check_heavydutyboots
 from fp.battle.inference import check_magicguard_on_switch, check_magicguard_on_upkeep
 from fp.battle.inference import check_contact_status_ability
+from fp.config import FoulPlayConfig
 
 
 logger = logging.getLogger(__name__)
@@ -2359,12 +2360,12 @@ def process_battle_updates(battle: Battle):
                 check_opponent_hiddenpower(battle, msg_lines[i + 1])
             check_choicescarf(battle, msg_lines)
             damage_dealt = get_damage_dealt(battle, split_msg, msg_lines[i + 1 :])
-            if damage_dealt:
+            if damage_dealt and not getattr(FoulPlayConfig, "skip_damage_inference", False):  # nexus: random IVs
                 update_dataset_possibilities(battle, damage_dealt, "damage_dealt")
 
         elif action == "move" and not is_opponent(battle, split_msg):
             damage_dealt = get_damage_dealt(battle, split_msg, msg_lines[i + 1 :])
-            if damage_dealt:
+            if damage_dealt and not getattr(FoulPlayConfig, "skip_damage_inference", False):  # nexus: random IVs
                 update_dataset_possibilities(battle, damage_dealt, "damage_received")
 
         elif action == "switch" and is_opponent(battle, split_msg):

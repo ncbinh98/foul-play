@@ -8,6 +8,7 @@ from fp.search.helpers import populate_pkmn_from_set
 from fp.battle.helpers import normalize_name
 from fp.battle.state import Pokemon, Battle
 from fp.generations import current_generation_mechanics
+from fp.config import FoulPlayConfig
 from fp.data.sets import (
     PokemonMoveset,
     PokemonSet,
@@ -17,6 +18,14 @@ from fp.data.sets import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _team_dataset_trust(num_matching: int) -> float:
+    # nexus: with thin team data (gen 7 has 1-2 sets per Pokemon) a single matching team set would decide almost
+    # every sample. FoulPlayConfig.team_datasets_min_sets = K makes TeamDatasets win only num_matching / K of the
+    # time (capped at 1); the rest comes from SmogonSets usage. 0 (the default) keeps upstream behaviour.
+    k = getattr(FoulPlayConfig, "team_datasets_min_sets", 0)
+    return 1.0 if not k else min(1.0, num_matching / k)
 
 
 def adjust_probabilities_for_sampling(move_rates, num_moves=4):
@@ -83,7 +92,7 @@ def sample_pokemon_moveset_with_known_pkmn_set(
             count = pkmn_moveset.count * 3
         remaining_team_movesets.append((pkmn_moveset, count))
 
-    if remaining_team_movesets:
+    if remaining_team_movesets and random.random() < _team_dataset_trust(len(remaining_team_movesets)):
         sampled_moveset, count = random.choices(
             remaining_team_movesets, weights=[m[1] for m in remaining_team_movesets]
         )[0]
@@ -175,7 +184,9 @@ def _sample_pokemon(pkmn: Pokemon, mode):
     # Skip this step an amount of the time to get some variety
     # if at least 1 move is known
     remaining_team_sets = mode.team_datasets.get_all_remaining_sets(pkmn)
-    if remaining_team_sets and (not pkmn.moves or random.random() < 0.75):
+    if remaining_team_sets and random.random() < (
+        (1.0 if not pkmn.moves else 0.75) * _team_dataset_trust(len(remaining_team_sets))
+    ):
         sampled_set = deepcopy(random.choice(remaining_team_sets))
         populate_pkmn_from_set(pkmn, sampled_set, source="teamdatasets-full")
         return
@@ -189,7 +200,7 @@ def _sample_pokemon(pkmn: Pokemon, mode):
         for s in mode.team_datasets.get_pkmn_sets_from_pkmn_name(pkmn)
         if s.pkmn_set.set_makes_sense(pkmn) and s.set_makes_logical_sense()
     ]
-    if remaining_team_sets:
+    if remaining_team_sets and random.random() < _team_dataset_trust(len(remaining_team_sets)):
         sampled_set = deepcopy(random.choice(remaining_team_sets).pkmn_set)
         moves = sample_pokemon_moveset_with_known_pkmn_set(pkmn, sampled_set, mode)
         sampled_set = PredictedPokemonSet(
