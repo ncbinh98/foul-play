@@ -23,6 +23,7 @@ from fp.battle.inference import get_damage_dealt
 from fp.battle.inference import update_dataset_possibilities
 from fp.battle.inference import check_heavydutyboots
 from fp.battle.inference import check_magicguard_on_switch, check_magicguard_on_upkeep
+from fp.battle.inference import check_contact_status_ability
 
 
 logger = logging.getLogger(__name__)
@@ -2369,6 +2370,9 @@ def process_battle_updates(battle: Battle):
         elif action == "switch" and is_opponent(battle, split_msg):
             check_heavydutyboots(battle, msg_lines[i + 1 :])
             check_magicguard_on_switch(battle, msg_lines[i + 1 :])  # nexus
+
+        elif action == "-status" and not is_opponent(battle, split_msg) and len(split_msg) == 4:  # nexus
+            check_contact_status_ability(battle, msg_lines[:i], split_msg[3].strip())
 
         elif action == "upkeep":  # nexus
             turn_start = max((j for j in range(i) if msg_lines[j].startswith("|turn|")), default=-1) + 1

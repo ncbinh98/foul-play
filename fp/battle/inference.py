@@ -872,3 +872,42 @@ def check_magicguard_on_upkeep(battle, turn_lines):
         return
     took = any(_residual_damage(line, side.name, {"brn", "psn", "tox"}) for line in turn_lines)
     _learn_magicguard(pkmn, took, "burn/poison")
+
+
+# nexus: contact abilities the game does not name. PokeNexus writes "|-status|p1a: Ferrothorn|par" with no
+# "[from] ability: Static|[of] ..." when our contact move triggers it, so upstream's status() never learns the ability.
+_CONTACT_STATUS_ABILITIES = {
+    constants.Status.PARALYZED: ["static", "effectspore"],
+    constants.Status.BURN: ["flamebody"],
+    constants.Status.POISON: ["poisonpoint", "effectspore"],
+    constants.Status.SLEEP: ["effectspore"],
+}
+
+
+def check_contact_status_ability(battle, lines_before, status):
+    """Our active got `status` with no source; lines_before: this batch up to that line."""
+    pkmn = battle.opponent.active
+    if pkmn is None or pkmn.ability is not None:
+        return
+    for line in reversed(lines_before):
+        if line.startswith(("|switch|", "|drag|", "|turn|", "|upkeep")):
+            return
+        if line.startswith("|move|"):
+            split_line = line.split("|")
+            if (
+                len(split_line) < 5
+                or not split_line[2].startswith(battle.user.name)
+                or not split_line[4].startswith(battle.opponent.name)
+            ):
+                return
+            move = all_move_json.get(normalize_name(split_line[3]), {})
+            if not move.get("flags", {}).get("contact"):
+                return
+            break
+    else:
+        return
+    possible = {normalize_name(a) for a in pokedex[pkmn.name][constants.ABILITIES].values()}
+    candidates = [a for a in _CONTACT_STATUS_ABILITIES.get(status, []) if a in possible]
+    if len(candidates) == 1:
+        logger.info("{} got {} from our contact move: inferring {}".format(battle.user.active.name, status, candidates[0]))
+        pkmn.ability = candidates[0]
